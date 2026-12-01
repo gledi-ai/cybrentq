@@ -47,15 +47,15 @@ scipy-stack = [
   "scipy~=1.17.0; python_version < '3.12'",
   "scipy~=1.18.0; python_version >= '3.12'",
 ]
-test = ["pytest~=9.1", "coverage~=7.17", { include-group = "scipy-stack" }]
-bench = ["pymodab~=1.0", { include-group = "scipy-stack" }]
+test = ["pytest~=9.2.0", "coverage~=7.17.0", { include-group = "scipy-stack" }]
+bench = ["pymodab~=1.2.0", { include-group = "scipy-stack" }]
 build = ["cython~=3.3.0", "setuptools>=77", "setuptools-scm~=10.3", "wheel"]
 dev = [
   { include-group = "test" },
   { include-group = "bench" },
   { include-group = "build" },
   "ruff~=0.17.0",
-  "pyrefly~=1.4.0",
+  "pyrefly~=1.5.0",
 ]
 
 [tool.setuptools]
