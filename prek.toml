@@ -46,4 +46,4 @@ language = "system"
 files = '(\.pyi?$|^pyproject\.toml$|^uv\.lock$)'
 pass_filenames = false
 require_serial = true
-args = ["--summarize-errors"]
+args = ["--summarize-errors", "--min-severity", "warn"]

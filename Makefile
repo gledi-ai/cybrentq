@@ -55,7 +55,7 @@ fmt/fix:  ## WARNING: rewrites files on disk. Runs ruff formatter in place.
 	uv run --locked ruff format .
 
 typecheck:  ## Run the pyrefly type checker over the project.
-	uv run --locked pyrefly check
+	uv run --locked pyrefly check --min-severity warn
 
 check: lint/check fmt/check typecheck  ## Run lint/check, fmt/check and typecheck.
 

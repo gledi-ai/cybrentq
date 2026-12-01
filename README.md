@@ -237,7 +237,7 @@ make build            # equivalent to: uv build
 | `lint/fix` | **Rewrites files** — `ruff check --fix` |
 | `fmt` / `fmt/check` | Read-only `ruff format --check` |
 | `fmt/fix` | **Rewrites files** — `ruff format` |
-| `typecheck` | Read-only `pyrefly check` over the project |
+| `typecheck` | Read-only `pyrefly check` over the project; warnings fail too |
 | `check` | `lint/check` + `fmt/check` + `typecheck` (CI-safe) |
 | `build` / `dist` | Build sdist + wheel into `dist/` |
 | `clean` | Remove build artifacts and coverage data |
@@ -282,8 +282,12 @@ The project pins [pyrefly](https://pyrefly.org/) (configuration in
 the venv happens to hold.
 
 ```bash
-make typecheck        # uv run --frozen pyrefly check
+make typecheck        # uv run --locked pyrefly check --min-severity warn
 ```
+
+`--min-severity warn` makes warnings fail the check, not just errors. The
+pre-commit hook passes the same flag, so `make check`, local hooks, and CI
+agree.
 
 Two deliberate relaxations:
 
@@ -313,7 +317,8 @@ uvx prek run --all-files      # run everything now
 The Ruff and Pyrefly hooks use `repo = "local"` and run through
 `uv run --locked --group dev`, so their versions come from `uv.lock` and an
 outdated lockfile fails the check. Pyrefly checks the whole project with
-`--summarize-errors` when Python files, `pyproject.toml`, or `uv.lock` change.
+`--summarize-errors --min-severity warn` when Python files, `pyproject.toml`, or
+`uv.lock` change.
 
 ## Layout
 
