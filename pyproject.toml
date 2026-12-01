@@ -136,7 +136,6 @@ precision = 2
 
 [tool.pyrefly]
 preset = "strict"
-python-version = "3.11"
 # Replaces pyrefly's defaults; .gitignore already covers .venv/__pycache__/build
 # via use-ignore-files. setup.py and noxfile.py are tooling scripts, not shipped code.
 project-excludes = ["setup.py", "noxfile.py"]
