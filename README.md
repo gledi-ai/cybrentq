@@ -290,7 +290,7 @@ Pushing the tag runs `.github/workflows/release.yml`:
 
 1. **Validate** that the tag matches the naming convention, is annotated, and
    points to a commit on `main`.
-2. **CI**: the full PR workflow (prek, tests on every Python, coverage) runs on
+2. **CI**: the full PR workflow (`make check`, tests on every Python, coverage) runs on
    the tagged commit. Nothing is built unless it passes.
 3. **Build** the sdist and wheels (CPython 3.11 – 3.15; Linux x86_64/aarch64,
    macOS arm64, Windows AMD64), smoke-testing each wheel.
@@ -402,9 +402,8 @@ has to be mirrored there by hand.
 ## Pre-commit hooks
 
 `prek.toml` runs the pre-commit-hooks basics, ruff lint and format checks,
-and pyrefly. CI enforces the same set via
-[prek](https://github.com/j178/prek), so installing the hooks locally is the
-cheapest way to avoid a red lint job:
+and pyrefly as optional local git hooks via [prek](https://github.com/j178/prek).
+CI does not run prek; its lint job runs `make check` on Python 3.11.
 
 ```bash
 uvx prek install
@@ -441,7 +440,7 @@ setup.py                # Extension + cythonize; the PEP 517 backend calls it
 noxfile.py              # pytest across Python 3.11 - 3.15 via `uvx nox`
 Makefile                # venv, sync, test, cov, bench, evals, lint, fmt, typecheck, build
 pyproject.toml          # project metadata + ruff/pyrefly/coverage/pytest config
-prek.toml              # hooks, enforced in CI via prek
+prek.toml              # optional local git hooks
 ```
 
 ## License
