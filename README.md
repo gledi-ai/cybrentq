@@ -291,7 +291,8 @@ Two deliberate relaxations:
   `brentq` takes `Callable[..., float]` (it has to — `args` is forwarded to
   `f`), so the bare lambdas the tests pass in cannot have inferable parameter
   types. Every other `strict` check still applies to tests.
-- `setup.py` is excluded: a build script, not shipped code.
+- `setup.py` and `noxfile.py` are excluded: tooling scripts, not shipped
+  code. nox runs via `uvx` and is not installed in the project venv.
 
 Like ruff, pyrefly does not read `_brentq.pyx`. The type contract for the
 extension lives entirely in `_brentq.pyi`, so a change to the `.pyx` signature

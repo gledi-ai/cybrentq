@@ -48,7 +48,12 @@ scipy-stack = [
   "scipy~=1.18.0; python_version >= '3.12'",
 ]
 test = ["pytest~=9.2.0", "coverage~=7.17.0", { include-group = "scipy-stack" }]
-bench = ["pymodab~=1.2.0", { include-group = "scipy-stack" }]
+bench = [
+  "pymodab~=1.2.0",
+  "scipy-stubs~=1.17.1; python_version < '3.12'",
+  "scipy-stubs~=1.18.1; python_version >= '3.12'",
+  { include-group = "scipy-stack" },
+]
 build = ["cython~=3.3.0", "setuptools>=77", "setuptools-scm~=10.3", "wheel"]
 dev = [
   { include-group = "test" },
@@ -92,8 +97,8 @@ precision = 2
 preset = "strict"
 python-version = "3.11"
 # Replaces pyrefly's defaults; .gitignore already covers .venv/__pycache__/build
-# via use-ignore-files. setup.py is a build script, not shipped code.
-project-excludes = ["setup.py"]
+# via use-ignore-files. setup.py and noxfile.py are tooling scripts, not shipped code.
+project-excludes = ["setup.py", "noxfile.py"]
 
 # Test bodies pass bare lambdas and fixture params around; annotating every one
 # adds noise without catching bugs.

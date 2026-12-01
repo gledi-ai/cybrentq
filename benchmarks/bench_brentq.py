@@ -29,7 +29,6 @@ import statistics
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import cast
 
 from pymodab import find_root as modab_find_root
 from scipy.optimize import brentq as scipy_brentq
@@ -106,7 +105,7 @@ def _bench(
 
 def _verify_agreement(f: ObjFn, a: float, b: float, name: str) -> None:
     cy = cy_brentq(f, a, b)
-    sp = cast(float, scipy_brentq(f, a, b))
+    sp = scipy_brentq(f, a, b)
     mb = modab_find_root(f, a, b)
     if not math.isclose(cy, sp, rel_tol=1e-9, abs_tol=1e-9):
         raise AssertionError(f"{name}: cy/scipy disagree (cy={cy!r}, scipy={sp!r})")
