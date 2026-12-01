@@ -158,58 +158,109 @@ The scipy-comparison suite asserts that:
 
 ## Benchmarks
 
-The benchmark suite compares this Cython `brentq` against
-`scipy.optimize.brentq` and against
+Two scripts compare this Cython `brentq` against `scipy.optimize.brentq` and
 [`pymodab`](https://pypi.org/project/pymodab/) (a C implementation of the
-Modified Anderson-Björck root-finding method) across nine problems.
+Modified Anderson-Björck method). One measures time; the other counts how
+many times each algorithm calls `f`.
+
+Both print their tables with [`rich`](https://pypi.org/project/rich/) when
+it is installed (it is part of the `bench` dependency group) and fall back to
+plain text otherwise. Pass `--plain` to force plain text, e.g. when pasting
+results; the samples below are plain.
+
+### Timing
 
 ```bash
 make bench                                              # default config
-make bench BENCH_ARGS="--n-calls 5000 --repeats 7"      # override args
+make bench BENCH_ARGS="--n-calls 5000 --repeats 9"      # override args
 
 # Direct equivalent:
-uv run python benchmarks/bench_brentq.py --n-calls 5000 --repeats 7
+uv run python benchmarks/bench_brentq.py --n-calls 5000 --repeats 9
 ```
 
 Sample output (numbers depend on the machine, Python build, and library
 versions):
 
 ```
-problem                            scipy (µs)  cython (µs)   modab (µs)    cy/sc    mb/sc
------------------------------------------------------------------------------------------
-x^2 - 2 (cheap)                         8.374        0.518        2.665   16.16x    3.14x
-x^3 - x - 2 (cheap)                     8.957        0.875        2.925   10.24x    3.06x
-cos(x) - x                              7.978        0.782        2.718   10.20x    2.94x
-exp(x) - 2                              9.862        0.981        2.950   10.05x    3.34x
-sin(x), root at pi                      6.623        0.287        2.210   23.04x    3.00x
-(x-1)^3 (flat)                          3.566        0.257        1.770   13.90x    2.02x
-atan(1000*(x-0.5)) (steep)              3.692        0.341        1.864   10.82x    1.98x
-poly degree 5                          13.879        2.010        4.445    6.90x    3.12x
-expensive f (sum of 50 sines)          69.151       57.117       59.970    1.21x    1.15x
------------------------------------------------------------------------------------------
-cython vs scipy: gmean 9.24x  min 1.21x  max 23.04x
-modab  vs scipy: gmean 2.52x  min 1.15x  max 3.34x
+cheap f
+problem                     scipy µs  cython µs  modab µs  f evals sc/cy/mb   cy/sc   mb/sc  cy/mb
+--------------------------------------------------------------------------------------------------
+x^2 - 2                        7.180      0.512     0.724             9/9/9  14.02x   9.92x  1.41x
+x^3 - x - 2                    7.736      0.979     1.034             9/9/8   7.91x   7.48x  1.06x
+cos(x) - x                     6.632      0.692     0.923             8/8/8   9.58x   7.18x  1.33x
+exp(x) - 2                     8.121      0.830     0.868           10/10/8   9.79x   9.35x  1.05x
+sin(x), root at pi             5.468      0.329     0.555             7/7/8  16.64x   9.85x  1.69x
+(x-1)^3 (flat)                95.033     12.813     4.846        119/119/43   7.42x  19.61x  0.38x
+atan(1000*(x-0.5)) (steep)    12.772      1.464     2.158          16/16/19   8.72x   5.92x  1.47x
+poly degree 5                 11.806      2.247     2.111          13/13/11   5.26x   5.59x  0.94x
+--------------------------------------------------------------------------------------------------
+cython vs scipy: gmean 9.36x  min 5.26x  max 16.64x
+modab  vs scipy: gmean 8.67x  min 5.59x  max 19.61x
+cython vs modab: gmean 1.08x  min 0.38x  max 1.69x
+
+expensive f
+problem                 scipy µs  cython µs  modab µs  f evals sc/cy/mb  cy/sc  mb/sc  cy/mb
+--------------------------------------------------------------------------------------------
+sum of 50 sines           59.370     50.723    55.839          10/10/11  1.17x  1.06x  1.10x
+IRR, 120 monthly flows   114.839    104.419    84.405           10/10/8  1.10x  1.36x  0.81x
+--------------------------------------------------------------------------------------------
+cython vs scipy: gmean 1.13x  min 1.10x  max 1.17x
+modab  vs scipy: gmean 1.20x  min 1.06x  max 1.36x
+cython vs modab: gmean 0.94x  min 0.81x  max 1.10x
 ```
 
-Columns: `cy/sc` is `scipy_time / cython_time` (Cython speedup over scipy);
-`mb/sc` is `scipy_time / modab_time` (pymodab speedup over scipy). Higher is
-better in both columns.
+Ratio columns are `slower_time / faster_time`: `cy/sc` is scipy over Cython,
+`mb/sc` is scipy over modab, `cy/mb` is modab over Cython. Above 1 means the
+second-named solver is slower.
 
-Before each timed problem the runner calls all three implementations and
-asserts the roots agree to within `1e-9` — a benchmark with a silent
-correctness regression is worse than one that doesn't run.
+How the runner keeps the comparison fair:
 
-A few things to note when reading the numbers:
+- All solvers stop at the same accuracy: Brent's defaults (`xtol=2e-12`,
+  `rtol=4*eps`), passed to modab as its `atol`/`rtol`.
+- Before timing, it asserts all roots agree to within `1e-12`.
+- The garbage collector is off during timed batches, the solver order rotates
+  every repeat, and the minimum batch time is reported along with the worst
+  median-vs-min spread so noisy runs are visible.
 
-- Brent's method usually converges in 6–15 iterations, so most of the wall
-  time of a single solve is spent **inside** `f`, not inside the algorithm.
-  When `f` is expensive (the "sum of 50 sines" row), all implementations
-  spend the vast majority of their time in `f` and look nearly identical.
-- The Cython win is largest when `f` is cheap, because that is when the
-  algorithm's own overhead matters most.
-- pymodab's Modified Anderson-Björck typically uses fewer `f` evaluations
-  than Brent — but each iteration carries pure-Python wrapper overhead
-  here, so it lands between scipy and our Cython version.
+Reading the numbers:
+
+- Speed comes from two independent sources: overhead per solve and the number
+  of `f` evaluations. cybrentq has the lowest overhead, so it wins on cheap
+  `f` when evaluation counts are close; modab wins when it needs clearly
+  fewer evaluations, e.g. on multiple roots.
+- Once `f` is expensive, evaluation counts decide the result and overhead
+  barely matters.
+- The cheap and expensive groups are summarised separately on purpose: a
+  single mean over both mostly reflects how many cheap problems the list
+  contains.
+
+### Evaluation counts
+
+```bash
+make evals                                        # 300 problems per family
+make evals EVALS_ARGS="--n 1000 --seed 1"         # override args
+```
+
+`benchmarks/evals_sweep.py` generates seeded random problems in several
+families and counts the calls to `f` that Brent and modab need at the same
+tolerances. Nothing is timed, so results are machine-independent. It also
+checks that scipy and cybrentq make identical numbers of calls, and exits
+non-zero if they don't.
+
+```
+family                     n  brent mean  brent max  modab mean  modab max  mb<br  tie  mb>br  br/mb
+----------------------------------------------------------------------------------------------------
+polynomial, simple root  300        10.6         22         9.7         18    183   75     42  1.11x
+multiple root (m=3,5)    300       108.4        122        42.2         46    300    0      0  2.50x
+steep tanh (k=1..1e4)    300        12.2         19        13.2         23      2   82    216  0.92x
+exponential              300        10.9         15         9.6         12    242   50      8  1.12x
+IRR (12-360 flows)       300         8.9         12         8.0         10    202   90      8  1.12x
+----------------------------------------------------------------------------------------------------
+```
+
+Brent converges only linearly on multiple roots and needs more than the
+default `maxiter=100` there; pass a higher `maxiter` if your functions can
+have them.
 
 ## Building distributions
 
@@ -231,7 +282,8 @@ make build            # equivalent to: uv build
 | `test` | Run the test suite without coverage |
 | `cov` / `test/cov` | Recompile extension with `CYTHON_TRACE=1` and run under `coverage.py` (no pytest-cov). Run `make sync` afterward to restore the fast build. |
 | `report` / `cov/report` | Print the coverage report from the last `make cov` |
-| `bench` | Run the benchmark suite (override args via `BENCH_ARGS=…`) |
+| `bench` | Run the timing benchmark (override args via `BENCH_ARGS=…`) |
+| `evals` | Count `f` evaluations, Brent vs modab, over generated problems (override args via `EVALS_ARGS=…`) |
 | `smoke` | Import-and-solve smoke test against the installed package |
 | `lint` / `lint/check` | Read-only `ruff check` |
 | `lint/fix` | **Rewrites files** — `ruff check --fix` |
@@ -298,6 +350,9 @@ Two deliberate relaxations:
 - `setup.py` and `noxfile.py` are excluded: tooling scripts, not shipped
   code. nox runs via `uvx` and is not installed in the project venv.
 
+`search-path` adds `benchmarks/` next to `src/` so the benchmark scripts can
+import their shared `_report` module.
+
 Like ruff, pyrefly does not read `_brentq.pyx`. The type contract for the
 extension lives entirely in `_brentq.pyi`, so a change to the `.pyx` signature
 has to be mirrored there by hand.
@@ -334,12 +389,14 @@ tests/
   test_against_scipy.py # parity vs scipy
   test_performance.py   # perf regression guard
 benchmarks/
+  _report.py            # table output (rich if installed, plain text otherwise)
   bench_brentq.py       # speed comparison vs scipy and pymodab
+  evals_sweep.py        # f-evaluation counts, Brent vs modab
 scripts/
   smoke.py              # import-and-solve check, also run by cibuildwheel
 setup.py                # Extension + cythonize; the PEP 517 backend calls it
 noxfile.py              # pytest across Python 3.11 - 3.15 via `uvx nox`
-Makefile                # venv, sync, test, cov, bench, lint, fmt, typecheck, build
+Makefile                # venv, sync, test, cov, bench, evals, lint, fmt, typecheck, build
 pyproject.toml          # project metadata + ruff/pyrefly/coverage/pytest config
 prek.toml              # hooks, enforced in CI via prek
 ```

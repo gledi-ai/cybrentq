@@ -50,6 +50,7 @@ scipy-stack = [
 test = ["pytest~=9.2.0", "coverage~=7.17.0", { include-group = "scipy-stack" }]
 bench = [
   "pymodab~=1.2.0",
+  "rich~=15.0.0",
   "scipy-stubs~=1.17.1; python_version < '3.12'",
   "scipy-stubs~=1.18.1; python_version >= '3.12'",
   { include-group = "scipy-stack" },
@@ -99,6 +100,8 @@ python-version = "3.11"
 # Replaces pyrefly's defaults; .gitignore already covers .venv/__pycache__/build
 # via use-ignore-files. setup.py and noxfile.py are tooling scripts, not shipped code.
 project-excludes = ["setup.py", "noxfile.py"]
+# Benchmark scripts import their sibling helper module (_report) as top-level.
+search-path = ["src", "benchmarks"]
 
 # Test bodies pass bare lambdas and fixture params around; annotating every one
 # adds noise without catching bugs.

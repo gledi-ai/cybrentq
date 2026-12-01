@@ -1,9 +1,10 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help venv lock outdated sync test cov test/cov report cov/report bench smoke build dist clean \
+.PHONY: help venv lock outdated sync test cov test/cov report cov/report bench evals smoke build dist clean \
         lint lint/fix lint/check fmt fmt/fix fmt/check typecheck check
 
 BENCH_ARGS ?=
+EVALS_ARGS ?=
 
 PYTHON_VERSION ?= 3.11
 GROUP ?= dev
@@ -38,6 +39,9 @@ report cov/report:  ## Print the coverage report from the last test-cov run.
 
 bench:  ## Run the benchmark suite (override args via BENCH_ARGS).
 	uv run --locked python benchmarks/bench_brentq.py $(BENCH_ARGS)
+
+evals:  ## Count f evaluations, Brent vs modab, over generated problems (override args via EVALS_ARGS).
+	uv run --locked python benchmarks/evals_sweep.py $(EVALS_ARGS)
 
 smoke:  ## Run the import-and-solve smoke test against the installed package.
 	uv run --locked python scripts/smoke.py

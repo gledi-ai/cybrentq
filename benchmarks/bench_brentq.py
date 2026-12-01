@@ -1,162 +1,260 @@
-"""Benchmark ``cybrentq.brentq`` against ``scipy.optimize.brentq``.
+"""Benchmark ``cybrentq.brentq`` against ``scipy.optimize.brentq`` and ``pymodab.find_root``.
 
-Run with ``python benchmarks/bench_brentq.py``. Pass ``--repeats`` to
-control the number of timing repeats per problem.
+Run with ``python benchmarks/bench_brentq.py``; see ``--help`` for the knobs.
 
 For each problem we:
 
-  1. Warm up both implementations a few times (lets the CPU caches settle
-     and avoids the first-call import / JIT-ish costs from skewing
-     results).
-  2. Time ``N`` solves in a tight loop using ``time.perf_counter_ns``.
-  3. Repeat ``--repeats`` times and report the **minimum** elapsed time.
-     The minimum is the standard choice for micro-benchmarks because the
-     noise floor is one-sided (the OS can only slow you down).
-  4. Confirm that both implementations actually agree on the root for
-     each problem before timing it.
+  1. Check that all three solvers agree on the root to within ``1e-12``.
+  2. Count how many times each solver evaluates ``f``, so a speed difference can be
+     attributed to per-call overhead or to the algorithm needing fewer evaluations.
+  3. Warm up each solver, then time ``N`` solves per batch with ``time.perf_counter_ns``
+     and the garbage collector disabled (as ``timeit`` does).
+  4. Repeat ``--repeats`` times, rotating the solver order every repeat so CPU
+     frequency or thermal drift does not favour a fixed position, and report the
+     **minimum** batch time. The noise floor is one-sided, so the minimum is the most
+     stable estimate; the median spread is printed so noisy runs are visible.
 
-The benchmark deliberately includes a mix of trivial functions (where
-algorithmic overhead dominates and our Cython version should shine) and
-moderately expensive functions (where Python call overhead from ``f``
-dominates and both implementations should look similar).
+Brent (scipy and cybrentq) runs at its defaults: ``xtol=2e-12``, ``rtol=4*eps``. modab
+defaults to ``atol=rtol=1e-14``, so it is given Brent's tolerances to make every solver
+stop at the same accuracy.
+
+Problems are split into cheap ``f`` (solver overhead dominates) and expensive ``f``
+(evaluating ``f`` dominates). Speedups are summarised per group, because a single
+mean over both mostly reflects how many cheap problems the list happens to contain.
 """
 
 from __future__ import annotations
 
 import argparse
+import gc
 import math
 import statistics
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from _report import Column, print_table
 from pymodab import find_root as modab_find_root
 from scipy.optimize import brentq as scipy_brentq
 
 from cybrentq import brentq as cy_brentq
 
 ObjFn = Callable[[float], float]
-Solver = Callable[[ObjFn, float, float], object]
-Problem = tuple[str, ObjFn, float, float]
+Problem = tuple[str, ObjFn, float, float, int]
+Solve = Callable[[ObjFn, float, float, int], float]
+Batch = Callable[[ObjFn, float, float, int, int], None]
 
-PROBLEMS: list[Problem] = [
-    ("x^2 - 2 (cheap)", lambda x: x * x - 2.0, 0.0, 2.0),
-    ("x^3 - x - 2 (cheap)", lambda x: x**3 - x - 2.0, 1.0, 2.0),
-    ("cos(x) - x", lambda x: math.cos(x) - x, 0.0, 1.0),
-    ("exp(x) - 2", lambda x: math.exp(x) - 2.0, 0.0, 2.0),
-    ("sin(x), root at pi", math.sin, 3.0, 4.0),
-    ("(x-1)^3 (flat)", lambda x: (x - 1.0) ** 3, 0.0, 2.0),
-    ("atan(1000*(x-0.5)) (steep)", lambda x: math.atan(1000.0 * (x - 0.5)), 0.0, 1.0),
-    ("poly degree 5", lambda x: x**5 - 3.0 * x**3 + x - 1.0, 0.0, 2.0),
+DEFAULT_MAXITER = 100
+MODAB_ATOL = 2e-12
+MODAB_RTOL = 4 * sys.float_info.epsilon
+
+
+CHEAP_PROBLEMS: list[Problem] = [
+    ("x^2 - 2", lambda x: x * x - 2.0, 0.0, 2.0, DEFAULT_MAXITER),
+    ("x^3 - x - 2", lambda x: x**3 - x - 2.0, 1.0, 2.0, DEFAULT_MAXITER),
+    ("cos(x) - x", lambda x: math.cos(x) - x, 0.0, 1.0, DEFAULT_MAXITER),
+    ("exp(x) - 2", lambda x: math.exp(x) - 2.0, 0.0, 2.0, DEFAULT_MAXITER),
+    ("sin(x), root at pi", math.sin, 3.0, 4.0, DEFAULT_MAXITER),
+    # Brent converges only linearly on a triple root and needs ~118 iterations here.
+    ("(x-1)^3 (flat)", lambda x: (x - 1.0) ** 3, 0.0, 2.3, 200),
     (
-        "expensive f (sum of 50 sines)",
+        "atan(1000*(x-0.5)) (steep)",
+        lambda x: math.atan(1000.0 * (x - 0.5)),
+        0.0,
+        1.3,
+        DEFAULT_MAXITER,
+    ),
+    ("poly degree 5", lambda x: x**5 - 3.0 * x**3 + x - 1.0, 0.0, 2.0, DEFAULT_MAXITER),
+]
+
+EXPENSIVE_PROBLEMS: list[Problem] = [
+    (
+        "sum of 50 sines",
         lambda x: sum(math.sin(k * x) / k for k in range(1, 51)) - 0.5,
         0.5,
         3.0,
+        DEFAULT_MAXITER,
+    ),
+    (
+        "IRR, 120 monthly flows",
+        lambda r: sum(1_100.0 / (1.0 + r) ** k for k in range(1, 121)) - 100_000.0,
+        1e-6,
+        0.05,
+        DEFAULT_MAXITER,
     ),
 ]
 
 
+def _scipy_solve(f: ObjFn, a: float, b: float, maxiter: int) -> float:
+    return scipy_brentq(f, a, b, maxiter=maxiter)
+
+
+def _cy_solve(f: ObjFn, a: float, b: float, maxiter: int) -> float:
+    return cy_brentq(f, a, b, maxiter=maxiter)
+
+
+def _modab_solve(f: ObjFn, a: float, b: float, maxiter: int) -> float:
+    return modab_find_root(f, a, b, MODAB_ATOL, MODAB_RTOL, maxiter)
+
+
+# modab's keyword parsing costs ~0.25 µs per call, so its options are passed positionally.
+# Each batch calls its solver inline: routing through _*_solve would add a Python frame
+# per solve, which is a sizeable fraction of a sub-microsecond cybrentq solve.
+def _scipy_batch(f: ObjFn, a: float, b: float, maxiter: int, n: int) -> None:
+    for _ in range(n):
+        scipy_brentq(f, a, b, maxiter=maxiter)
+
+
+def _cy_batch(f: ObjFn, a: float, b: float, maxiter: int, n: int) -> None:
+    for _ in range(n):
+        cy_brentq(f, a, b, maxiter=maxiter)
+
+
+def _modab_batch(f: ObjFn, a: float, b: float, maxiter: int, n: int) -> None:
+    for _ in range(n):
+        modab_find_root(f, a, b, MODAB_ATOL, MODAB_RTOL, maxiter)
+
+
+@dataclass(frozen=True)
+class Solver:
+    label: str
+    solve: Solve
+    batch: Batch
+
+
+SOLVERS: list[Solver] = [
+    Solver("scipy", _scipy_solve, _scipy_batch),
+    Solver("cython", _cy_solve, _cy_batch),
+    Solver("modab", _modab_solve, _modab_batch),
+]
+
+
 @dataclass
-class Timing:
+class Result:
     name: str
-    impl: str
-    n_calls: int
-    repeats: int
-    times_ns: list[int]
+    per_call_us: dict[str, float]
+    evals: dict[str, int]
+    spread: dict[str, float]
 
-    @property
-    def best_ns(self) -> int:
-        return min(self.times_ns)
-
-    @property
-    def per_call_ns(self) -> float:
-        return self.best_ns / self.n_calls
-
-    @property
-    def stdev_ns(self) -> float:
-        return statistics.stdev(self.times_ns) if len(self.times_ns) > 1 else 0.0
+    def speedup(self, slow: str, fast: str) -> float:
+        return self.per_call_us[slow] / self.per_call_us[fast]
 
 
-def _bench(
-    impl: Solver,
-    name: str,
-    impl_label: str,
-    f: ObjFn,
-    a: float,
-    b: float,
-    n_calls: int,
-    repeats: int,
-    warmup: int,
-) -> Timing:
-    # Warm up.
-    for _ in range(warmup):
-        impl(f, a, b)
+def _count_evals(solver: Solver, f: ObjFn, a: float, b: float, maxiter: int) -> int:
+    calls = 0
 
-    times_ns: list[int] = []
-    for _ in range(repeats):
-        t0 = time.perf_counter_ns()
-        for _ in range(n_calls):
-            impl(f, a, b)
-        t1 = time.perf_counter_ns()
-        times_ns.append(t1 - t0)
-    return Timing(name=name, impl=impl_label, n_calls=n_calls, repeats=repeats, times_ns=times_ns)
+    def counted(x: float) -> float:
+        nonlocal calls
+        calls += 1
+        return f(x)
+
+    solver.solve(counted, a, b, maxiter)
+    return calls
 
 
-def _verify_agreement(f: ObjFn, a: float, b: float, name: str) -> None:
-    cy = cy_brentq(f, a, b)
-    sp = scipy_brentq(f, a, b)
-    mb = modab_find_root(f, a, b)
-    if not math.isclose(cy, sp, rel_tol=1e-9, abs_tol=1e-9):
-        raise AssertionError(f"{name}: cy/scipy disagree (cy={cy!r}, scipy={sp!r})")
-    if not math.isclose(mb, sp, rel_tol=1e-9, abs_tol=1e-9):
-        raise AssertionError(f"{name}: modab/scipy disagree (modab={mb!r}, scipy={sp!r})")
+def _verify_agreement(name: str, f: ObjFn, a: float, b: float, maxiter: int) -> None:
+    roots = {s.label: s.solve(f, a, b, maxiter) for s in SOLVERS}
+    ref = roots["scipy"]
+    for label, root in roots.items():
+        if not math.isclose(root, ref, rel_tol=1e-12, abs_tol=1e-12):
+            raise AssertionError(
+                f"{name}: {label}/scipy disagree ({label}={root!r}, scipy={ref!r})"
+            )
 
 
-def run(n_calls: int, repeats: int, warmup: int) -> None:
-    print(
-        f"Benchmarking cybrentq vs scipy.optimize.brentq "
-        f"(N={n_calls} solves/repeat, {repeats} repeats, "
-        f"{warmup} warmup solves)\n"
+def _bench_problem(problem: Problem, n_calls: int, repeats: int, warmup: int) -> Result:
+    name, f, a, b, maxiter = problem
+    _verify_agreement(name, f, a, b, maxiter)
+    evals = {s.label: _count_evals(s, f, a, b, maxiter) for s in SOLVERS}
+
+    for s in SOLVERS:
+        s.batch(f, a, b, maxiter, warmup)
+
+    times_ns: dict[str, list[int]] = {s.label: [] for s in SOLVERS}
+    gc_was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        for rep in range(repeats):
+            shift = rep % len(SOLVERS)
+            for s in SOLVERS[shift:] + SOLVERS[:shift]:
+                t0 = time.perf_counter_ns()
+                s.batch(f, a, b, maxiter, n_calls)
+                times_ns[s.label].append(time.perf_counter_ns() - t0)
+    finally:
+        if gc_was_enabled:
+            gc.enable()
+
+    return Result(
+        name=name,
+        per_call_us={k: min(v) / n_calls / 1000.0 for k, v in times_ns.items()},
+        evals=evals,
+        spread={k: statistics.median(v) / min(v) - 1.0 for k, v in times_ns.items()},
     )
-    header = (
-        f"{'problem':<32} {'scipy (µs)':>12} {'cython (µs)':>12} "
-        f"{'modab (µs)':>12} {'cy/sc':>8} {'mb/sc':>8}"
-    )
-    print(header)
-    print("-" * len(header))
 
-    cy_speedups: list[float] = []
-    mb_speedups: list[float] = []
-    for name, f, a, b in PROBLEMS:
-        _verify_agreement(f, a, b, name)
 
-        sp = _bench(scipy_brentq, name, "scipy", f, a, b, n_calls, repeats, warmup)
-        cy = _bench(cy_brentq, name, "cython", f, a, b, n_calls, repeats, warmup)
-        mb = _bench(modab_find_root, name, "modab", f, a, b, n_calls, repeats, warmup)
+def _gmean(values: list[float]) -> float:
+    return math.exp(sum(math.log(v) for v in values) / len(values))
 
-        sp_per = sp.per_call_ns / 1000.0
-        cy_per = cy.per_call_ns / 1000.0
-        mb_per = mb.per_call_ns / 1000.0
-        cy_speedup = sp.best_ns / cy.best_ns
-        mb_speedup = sp.best_ns / mb.best_ns
-        cy_speedups.append(cy_speedup)
-        mb_speedups.append(mb_speedup)
-        print(
-            f"{name:<32} {sp_per:>12.3f} {cy_per:>12.3f} {mb_per:>12.3f} "
-            f"{cy_speedup:>7.2f}x {mb_speedup:>7.2f}x"
+
+def _print_group(title: str, results: list[Result], *, plain: bool) -> None:
+    columns = [
+        Column("problem", justify="left"),
+        Column("scipy µs"),
+        Column("cython µs"),
+        Column("modab µs"),
+        Column("f evals sc/cy/mb"),
+        Column("cy/sc", ratio=True),
+        Column("mb/sc", ratio=True),
+        Column("cy/mb", ratio=True),
+    ]
+    rows = [
+        [
+            r.name,
+            f"{r.per_call_us['scipy']:.3f}",
+            f"{r.per_call_us['cython']:.3f}",
+            f"{r.per_call_us['modab']:.3f}",
+            "/".join(str(r.evals[s.label]) for s in SOLVERS),
+            f"{r.speedup('scipy', 'cython'):.2f}x",
+            f"{r.speedup('scipy', 'modab'):.2f}x",
+            f"{r.speedup('modab', 'cython'):.2f}x",
+        ]
+        for r in results
+    ]
+    footer: list[str] = []
+    for label, slow, fast in (
+        ("cython vs scipy", "scipy", "cython"),
+        ("modab  vs scipy", "scipy", "modab"),
+        ("cython vs modab", "modab", "cython"),
+    ):
+        speedups = [r.speedup(slow, fast) for r in results]
+        footer.append(
+            f"{label}: gmean {_gmean(speedups):.2f}x  "
+            f"min {min(speedups):.2f}x  max {max(speedups):.2f}x"
         )
+    print_table(title, columns, rows, footer, plain=plain)
 
-    print("-" * len(header))
 
-    def _summary(label: str, speedups: list[float]) -> None:
-        if not speedups:
-            return
-        gmean = math.exp(sum(math.log(s) for s in speedups) / len(speedups))
-        print(f"{label}: gmean {gmean:.2f}x  min {min(speedups):.2f}x  max {max(speedups):.2f}x")
+def run(n_calls: int, repeats: int, warmup: int, *, plain: bool = False) -> None:
+    print(
+        f"Benchmarking cybrentq vs scipy.optimize.brentq vs pymodab.find_root\n"
+        f"(N={n_calls} solves/batch, {repeats} repeats, {warmup} warmup solves; "
+        f"modab atol={MODAB_ATOL:g}, rtol={MODAB_RTOL:.3g} to match Brent)\n"
+    )
+    results: list[Result] = []
+    for title, problems in (("cheap f", CHEAP_PROBLEMS), ("expensive f", EXPENSIVE_PROBLEMS)):
+        group = [_bench_problem(p, n_calls, repeats, warmup) for p in problems]
+        _print_group(title, group, plain=plain)
+        results.extend(group)
 
-    _summary("cython vs scipy", cy_speedups)
-    _summary("modab  vs scipy", mb_speedups)
+    worst = max(
+        ((r.spread[s.label], r.name, s.label) for r in results for s in SOLVERS),
+        key=lambda t: t[0],
+    )
+    print(
+        f"noise: worst median-vs-min spread {worst[0]:.1%} ({worst[1]}, {worst[2]}); "
+        f"rerun or raise --repeats if this is large"
+    )
 
 
 def main() -> None:
@@ -165,13 +263,16 @@ def main() -> None:
         "--n-calls", type=int, default=2000, help="solves per timed batch (default: 2000)"
     )
     parser.add_argument(
-        "--repeats", type=int, default=5, help="how many timed batches to run (default: 5)"
+        "--repeats", type=int, default=7, help="how many timed batches to run (default: 7)"
     )
     parser.add_argument(
         "--warmup", type=int, default=10, help="warmup solves before timing (default: 10)"
     )
+    parser.add_argument(
+        "--plain", action="store_true", help="plain-text tables even if rich is installed"
+    )
     args = parser.parse_args()
-    run(n_calls=args.n_calls, repeats=args.repeats, warmup=args.warmup)
+    run(n_calls=args.n_calls, repeats=args.repeats, warmup=args.warmup, plain=args.plain)
 
 
 if __name__ == "__main__":
