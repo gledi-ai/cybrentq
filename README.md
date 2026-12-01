@@ -29,7 +29,7 @@ make sync
 ```
 
 The Makefile passes hardening flags the bare commands omit
-(`--frozen --refresh --all-extras --all-groups --link-mode=copy`, plus
+(`--locked --refresh --all-extras --all-groups --link-mode=copy`, plus
 `--seed --prompt=cybrentq` on `venv`). Read the `Makefile` for the full
 invocations.
 
@@ -139,7 +139,7 @@ inside each freshly built wheel's environment, where the dev dependencies do
 not exist.
 
 ```bash
-make smoke               # uv run --frozen python scripts/smoke.py
+make smoke               # uv run --locked python scripts/smoke.py
 ```
 
 > **Note on `make cov`**: the target wipes `.c`/`.so` artifacts and
@@ -275,8 +275,11 @@ make build            # equivalent to: uv build
 
 | Target | Action |
 |---|---|
+| `print-%` | Print a Makefile variable, e.g. `make print-PYTHON_VERSION` |
+| `debug` | Print key Makefile variables (`PROJECTNAME`, `UV`, `PYTHON_VERSION`) |
 | `venv` | Create the project venv via `uv venv` (`PYTHON_VERSION=3.11` by default) |
 | `lock` | Resolve and write `uv.lock` (`uv lock --upgrade --resolution=highest --refresh`) |
+| `relock` | Re-lock after `pyproject.toml` edits without upgrading dependencies (`uv lock`) |
 | `outdated` | Show outdated direct and transitive deps |
 | `sync` | Sync the venv with `uv.lock` (all groups + extras) |
 | `test` | Run the test suite without coverage |

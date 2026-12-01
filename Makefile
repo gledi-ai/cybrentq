@@ -1,7 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help venv lock outdated sync test cov test/cov report cov/report bench evals smoke build dist clean \
-        lint lint/fix lint/check fmt fmt/fix fmt/check typecheck check
+PROJECTNAME := $(shell basename $(CURDIR))
 
 BENCH_ARGS ?=
 EVALS_ARGS ?=
@@ -9,62 +8,109 @@ EVALS_ARGS ?=
 PYTHON_VERSION ?= 3.11
 GROUP ?= dev
 
+UV := $(shell which uv 2>/dev/null || echo "uv")
+
+
+.PHONY: help print-% debug
+.SILENT: help debug
+
+##@ Meta
 help:  ## Show this help.
-	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_\/-][a-zA-Z0-9_\/ -]*:.*?## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	echo ""
+	echo "Manage $(PROJECTNAME). Usage:"
+	awk 'BEGIN{FS=":.*##"} \
+	     /^##@/{printf "\n\033[1m%s\033[0m\n",substr($$0,5);next} \
+	     /^[a-zA-Z0-9_%\/.-]+([[:blank:]]+[a-zA-Z0-9_%\/.-]+)*:.*##/{targets=$$1;gsub(/[[:blank:]]+/," | ",targets);printf "  \033[36m%-20s\033[0m %s\n",targets,$$2}' $(MAKEFILE_LIST)
+	echo ""
 
+print-%:  ## Print the value of a variable (e.g. make print-PYTHON_VERSION).
+	@echo $* = $($*)
+
+debug:  ## Print key Makefile variables.
+	echo "PROJECTNAME    = $(PROJECTNAME)"
+	echo "UV             = $(UV)"
+	echo "PYTHON_VERSION = $(PYTHON_VERSION)"
+
+
+.PHONY: venv sync
+
+##@ Environment
 venv:  ## Create the project virtualenv via uv (PYTHON_VERSION=3.11).
-	uv venv --seed --link-mode=copy --prompt=cybrentq --python $(PYTHON_VERSION)
-
-lock:  ## Resolve and write uv.lock (WARNING: upgrades all dependencies and rewrites uv.lock).
-	uv lock --upgrade --resolution=highest --refresh
-
-outdated:  ## Show outdated direct and transitive dependencies.
-	uv tree --locked --outdated
+	$(UV) venv --seed --link-mode=copy --prompt=cybrentq --python $(PYTHON_VERSION)
 
 sync:  ## Sync the venv with uv.lock (All groups and extras).
-	uv sync --locked --all-extras --all-groups --link-mode=copy --refresh
+	$(UV) sync --locked --all-extras --all-groups --link-mode=copy --refresh
 
+
+.PHONY: lock relock outdated
+
+##@ Dependencies
+lock:  ## Resolve and write uv.lock (WARNING: upgrades all dependencies and rewrites uv.lock).
+	$(UV) lock --upgrade --resolution=highest --refresh
+
+relock:  ## Re-lock after pyproject.toml edits WITHOUT upgrading dependencies (uv lock).
+	$(UV) lock
+
+outdated:  ## Show outdated direct and transitive dependencies.
+	$(UV) tree --locked --outdated
+
+
+.PHONY: test cov test/cov report cov/report smoke
+
+##@ Test
 test:  ## Run the test suite without coverage.
-	uv run --locked pytest --verbose
+	$(UV) run --locked pytest --verbose
 
 cov test/cov:  ## Recompile extension with line-tracing and run coverage (uses coverage.py, not pytest-cov).
 	find src -name '*.c' -delete
 	find src -name '*.so' -delete
-	CYTHON_TRACE=1 uv sync --locked --all-groups --link-mode=copy --reinstall-package cybrentq
-	uv run --locked coverage erase
-	uv run --locked coverage run -m pytest --verbose
+	CYTHON_TRACE=1 $(UV) sync --locked --all-groups --link-mode=copy --reinstall-package cybrentq
+	$(UV) run --locked coverage erase
+	$(UV) run --locked coverage run -m pytest --verbose
 
 report cov/report:  ## Print the coverage report from the last test-cov run.
-	uv run --locked coverage report
-
-bench:  ## Run the benchmark suite (override args via BENCH_ARGS).
-	uv run --locked python benchmarks/bench_brentq.py $(BENCH_ARGS)
-
-evals:  ## Count f evaluations, Brent vs modab, over generated problems (override args via EVALS_ARGS).
-	uv run --locked python benchmarks/evals_sweep.py $(EVALS_ARGS)
+	$(UV) run --locked coverage report
 
 smoke:  ## Run the import-and-solve smoke test against the installed package.
-	uv run --locked python scripts/smoke.py
+	$(UV) run --locked python scripts/smoke.py
 
+
+.PHONY: bench evals
+
+##@ Benchmarks
+bench:  ## Run the benchmark suite (override args via BENCH_ARGS).
+	$(UV) run --locked python benchmarks/bench_brentq.py $(BENCH_ARGS)
+
+evals:  ## Count f evaluations, Brent vs modab, over generated problems (override args via EVALS_ARGS).
+	$(UV) run --locked python benchmarks/evals_sweep.py $(EVALS_ARGS)
+
+
+.PHONY: lint lint/check lint/fix fmt fmt/check fmt/fix typecheck check
+
+##@ Lint, format & types
 lint lint/check:  ## Run ruff linter in check-only mode.
-	uv run --locked ruff check .
+	$(UV) run --locked ruff check .
 
 lint/fix:  ## WARNING: rewrites files on disk. Runs ruff linter with --fix.
-	uv run --locked ruff check --fix .
+	$(UV) run --locked ruff check --fix .
 
 fmt fmt/check:  ## Run ruff formatter in check-only mode.
-	uv run --locked ruff format --check .
+	$(UV) run --locked ruff format --check .
 
 fmt/fix:  ## WARNING: rewrites files on disk. Runs ruff formatter in place.
-	uv run --locked ruff format .
+	$(UV) run --locked ruff format .
 
 typecheck:  ## Run the pyrefly type checker over the project.
-	uv run --locked pyrefly check --min-severity warn
+	$(UV) run --locked pyrefly check --min-severity warn
 
 check: lint/check fmt/check typecheck  ## Run lint/check, fmt/check and typecheck.
 
+
+.PHONY: build dist clean
+
+##@ Build & clean
 build dist:  ## Build the sdist and wheel into dist/.
-	uv build --clear
+	$(UV) build --clear
 
 clean:  ## Remove build artifacts and coverage data.
 	rm -rf build dist *.egg-info src/*.egg-info .coverage coverage.xml htmlcov
