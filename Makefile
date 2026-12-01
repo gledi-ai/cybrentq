@@ -6,7 +6,6 @@ BENCH_ARGS ?=
 EVALS_ARGS ?=
 
 PYTHON_VERSION ?= 3.11
-GROUP ?= dev
 
 UV := $(shell which uv 2>/dev/null || echo "uv")
 
