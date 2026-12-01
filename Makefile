@@ -50,8 +50,8 @@ lock:  ## Resolve and write uv.lock (WARNING: upgrades all dependencies and rewr
 relock:  ## Re-lock after pyproject.toml edits WITHOUT upgrading dependencies (uv lock).
 	$(UV) lock
 
-outdated:  ## Show outdated direct and transitive dependencies.
-	$(UV) tree --locked --outdated
+outdated:  ## Show available updates, with and without pyproject/uv constraints.
+	$(UV) run --no-sync python scripts/outdated.py
 
 
 .PHONY: test cov test/cov report cov/report smoke
