@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call: # release.yml runs the full suite on the tagged commit before building
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

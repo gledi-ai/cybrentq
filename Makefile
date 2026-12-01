@@ -116,3 +116,24 @@ clean:  ## Remove build artifacts and coverage data.
 	find src -name '*.c' -delete
 	find src -name '*.so' -delete
 	find . -type d -name __pycache__ -exec rm -rf {} +
+
+
+.PHONY: release release/notes
+.SILENT: release release/notes
+
+##@ Release
+release/notes:  ## Print release notes: unreleased changes, or for TAG=vX.Y.Z / TAG=vX.Y.ZrcN.
+	UV=$(UV) scripts/release_notes.sh $(TAG)
+
+release:  ## Create annotated tag vVERSION on a clean, pushed main (VERSION=X.Y.Z or X.Y.ZrcN); does not push.
+	set -e; \
+	echo "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?$$' \
+		|| { echo "usage: make release VERSION=X.Y.Z (or X.Y.ZrcN for a release candidate)"; exit 1; }; \
+	[ "$$(git branch --show-current)" = main ] || { echo "release tags are cut from main"; exit 1; }; \
+	[ -z "$$(git status --porcelain)" ] || { echo "working tree is not clean"; exit 1; }; \
+	git fetch --quiet --tags origin main; \
+	[ "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" ] \
+		|| { echo "main differs from origin/main: push or pull first"; exit 1; }; \
+	if git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null; then echo "tag v$(VERSION) already exists"; exit 1; fi; \
+	git tag -a "v$(VERSION)" -m "cybrentq v$(VERSION)"; \
+	echo "Created annotated tag v$(VERSION). Publish it with: git push origin v$(VERSION)"

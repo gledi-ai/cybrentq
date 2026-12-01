@@ -56,10 +56,12 @@ bench = [
   { include-group = "scipy-stack" },
 ]
 build = ["cython~=3.3.0", "setuptools>=77", "setuptools-scm~=10.3", "wheel"]
+release = ["git-cliff~=2.14.0"]
 dev = [
   { include-group = "test" },
   { include-group = "bench" },
   { include-group = "build" },
+  { include-group = "release" },
   "ruff~=0.17.0",
   "pyrefly~=1.5.0",
 ]
@@ -74,6 +76,44 @@ cybrentq = ["*.pyi", "py.typed"]
 [tool.setuptools_scm]
 version_file = "src/cybrentq/_version.py"
 fallback_version = "0.0.0"
+
+# Release notes, rendered by scripts/release_notes.sh; see Releasing in the README.
+[tool.git-cliff.changelog]
+header = ""
+body = """
+{% if version %}\
+## {{ version }} ({{ timestamp | date(format="%Y-%m-%d") }})
+{% else %}\
+## Unreleased
+{% endif %}\
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.breaking %}**breaking:** {% endif %}\
+{% if commit.scope %}**{{ commit.scope }}:** {% endif %}\
+{{ commit.message | upper_first }} ({{ commit.id | truncate(length=7, end="") }})\
+{% endfor %}
+{% endfor %}
+"""
+trim = true
+
+[tool.git-cliff.git]
+conventional_commits = true
+filter_unconventional = false
+protect_breaking_commits = true
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+"
+sort_commits = "oldest"
+commit_parsers = [
+  { message = "^feat", group = "<!-- 0 -->Features" },
+  { message = "^fix", group = "<!-- 1 -->Fixes" },
+  { message = "^perf", group = "<!-- 2 -->Performance" },
+  { message = "^docs?", group = "<!-- 3 -->Documentation" },
+  { message = "^test", group = "<!-- 4 -->Tests" },
+  { message = "^build", group = "<!-- 5 -->Build" },
+  { message = "^ci", group = "<!-- 6 -->CI" },
+  { message = "^(chore|style|refactor)", group = "<!-- 7 -->Maintenance" },
+  { message = ".*", group = "<!-- 8 -->Other" },
+]
 
 [tool.uv]
 package = true

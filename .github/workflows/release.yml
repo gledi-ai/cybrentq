@@ -9,8 +9,38 @@ permissions:
   contents: read
 
 jobs:
+  validate-tag:
+    name: Validate release tag
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # origin/main is needed for the ancestry check
+      - name: Tag is vX.Y.Z or vX.Y.ZrcN
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?$ ]] \
+            || { echo "::error::$TAG is not vX.Y.Z or vX.Y.ZrcN"; exit 1; }
+      # Checked via the API: actions/checkout may fetch annotated tags as lightweight ones.
+      - name: Tag is annotated
+        run: |
+          type="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq .object.type)"
+          [[ "$type" == tag ]] || { echo "::error::$TAG is a lightweight tag; use make release"; exit 1; }
+      - name: Tagged commit is on main
+        run: |
+          git merge-base --is-ancestor "$(git rev-parse "${TAG}^{commit}")" origin/main \
+            || { echo "::error::$TAG does not point to a commit on main"; exit 1; }
+
+  ci:
+    name: CI
+    needs: validate-tag
+    uses: ./.github/workflows/pr.yml
+
   build-sdist:
     name: Build sdist
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,6 +59,7 @@ jobs:
 
   build-wheels:
     name: Build wheels (${{ matrix.os }} ${{ matrix.archs }})
+    needs: ci
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -147,3 +178,29 @@ jobs:
         uses: ./.github/actions/download-dist
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    name: Create GitHub Release
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history + tags for the release notes
+      - uses: ./.github/actions/setup
+        with:
+          sync: "false"
+      - name: Download all artifacts into dist/
+        uses: ./.github/actions/download-dist
+      - name: Render release notes (git-cliff)
+        run: make release/notes TAG="$TAG" > notes.md
+      - name: Create release
+        run: |
+          prerelease=()
+          [[ "$TAG" =~ rc[0-9]+$ ]] && prerelease=(--prerelease)
+          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file notes.md "${prerelease[@]}"
