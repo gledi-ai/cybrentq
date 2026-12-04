@@ -1,5 +1,8 @@
 .DEFAULT_GOAL := help
 
+SHELL := /bin/bash
+MAKEFLAGS += --no-print-directory
+
 PROJECTNAME := $(shell basename $(CURDIR))
 
 BENCH_ARGS ?=
@@ -32,16 +35,22 @@ debug:  ## Print key Makefile variables.
 
 
 .PHONY: venv sync
+.SILENT: venv sync
 
 ##@ Environment
-venv:  ## Create the project virtualenv via uv (PYTHON_VERSION=3.11).
-	$(UV) venv --seed --link-mode=copy --prompt=cybrentq --python $(PYTHON_VERSION)
+venv:  ## Create the project virtualenv via uv (PYTHON_VERSION=3.11); skips if .venv exists.
+	if [ -d .venv ]; then \
+		echo "Virtual environment already exists"; \
+	else \
+		$(UV) venv --seed --link-mode=copy --prompt=cybrentq --python $(PYTHON_VERSION); \
+	fi
 
 sync:  ## Sync the venv with uv.lock (All groups and extras).
 	$(UV) sync --locked --all-extras --all-groups --link-mode=copy --refresh
 
 
-.PHONY: lock relock outdated
+.PHONY: lock relock outdated outdated/full dev dev/up
+.SILENT: lock relock outdated outdated/full dev dev/up
 
 ##@ Dependencies
 lock:  ## Resolve and write uv.lock (WARNING: upgrades all dependencies and rewrites uv.lock).
@@ -50,8 +59,19 @@ lock:  ## Resolve and write uv.lock (WARNING: upgrades all dependencies and rewr
 relock:  ## Re-lock after pyproject.toml edits WITHOUT upgrading dependencies (uv lock).
 	$(UV) lock
 
-outdated:  ## Show available updates, with and without pyproject/uv constraints.
-	$(UV) run --no-sync python scripts/outdated.py
+outdated:  ## Show the newest release of each outdated dependency and when uv lock can take it.
+	$(UV) run --no-config --script scripts/outdated.py
+
+outdated/full:  ## Same as outdated, listing up to 5 newer releases per dependency.
+	$(UV) run --no-config --script scripts/outdated.py --full
+
+dev: venv  ## Create the venv, re-lock without upgrades, then sync dependencies.
+	$(MAKE) relock
+	$(MAKE) sync
+
+dev/up: venv  ## Create the venv, upgrade the lockfile, then sync dependencies.
+	$(MAKE) lock
+	$(MAKE) sync
 
 
 .PHONY: test cov test/cov report cov/report smoke
@@ -85,6 +105,7 @@ evals:  ## Count f evaluations, Brent vs modab, over generated problems (overrid
 
 
 .PHONY: lint lint/check lint/fix fmt fmt/check fmt/fix typecheck check
+.SILENT: lint lint/check lint/fix fmt fmt/check fmt/fix typecheck check
 
 ##@ Lint, format & types
 lint lint/check:  ## Run ruff linter in check-only mode.
@@ -101,11 +122,54 @@ fmt/fix:  ## WARNING: rewrites files on disk. Runs ruff formatter in place.
 
 typecheck:  ## Run the pyrefly type checker over the project.
 	$(UV) run --locked pyrefly check --min-severity warn
+	$(UV) run --locked pyrefly check --min-severity warn --python-version 3.14 scripts/outdated.py
 
 check: lint/check fmt/check typecheck  ## Run lint/check, fmt/check and typecheck.
 
 
+.PHONY: scan scan/all scan/audit scan/leaks scan/zizmor
+.SILENT: scan scan/all scan/audit scan/leaks scan/zizmor
+
+GITLEAKS_IMAGE ?= zricethezav/gitleaks:v8.30.1
+ZIZMOR_VERSION ?= 1.33.1
+
+SCANS ?= scan/audit scan/leaks scan/zizmor
+
+##@ Security
+scan scan/all:  ## Run all security scans, reporting failure if any scan fails
+	rc=0; i=0; n=$(words $(SCANS)); summary=; \
+	w=$$(tput cols 2>/dev/null || echo 80); rule=$$(printf '━%.0s' $$(seq $$w)); \
+	banner() { printf '\n\n\033[1;36m%s\033[0m\n\033[1;30;46m  %s\033[K\033[0m\n\033[1;36m%s\033[0m\n\n' "$$rule" "$$1" "$$rule"; }; \
+	for target in $(SCANS); do \
+		i=$$((i + 1)); \
+		desc=$$(awk -F'## ' -v t="$$target" 'index($$0, t ":") == 1 { print $$2; exit }' $(firstword $(MAKEFILE_LIST))); \
+		banner "[$$i/$$n]  $$target  ·  $$desc"; \
+		start=$$SECONDS; \
+		if $(MAKE) --no-print-directory $$target; then \
+			line=$$(printf '\033[1;30;42m PASS \033[0m  %-14s %4ss' "$$target" $$((SECONDS - start))); \
+		else \
+			rc=1; line=$$(printf '\033[1;97;41m FAIL \033[0m  %-14s %4ss' "$$target" $$((SECONDS - start))); \
+		fi; \
+		printf '\n%s\n' "$$line"; summary="$$summary$$line"$$'\n'; \
+	done; \
+	banner "SUMMARY"; \
+	printf '%s' "$$summary"; \
+	if [ $$rc -eq 0 ]; then printf '\n\033[1;32mAll %d scans passed.\033[0m\n' $$n; \
+	else printf '\n\033[1;31mSome scans failed.\033[0m\n'; fi; \
+	exit $$rc
+
+scan/audit:  ## Audit uv.lock dependencies for known vulnerabilities with uv audit.
+	$(UV) --preview-features=audit-command audit --locked
+
+scan/leaks:  ## Scan Git history for leaked secrets with gitleaks.
+	docker run --rm -v "$(CURDIR):/src:ro" -w /src $(GITLEAKS_IMAGE) git --redact --log-opts="--all" .
+
+scan/zizmor:  ## Audit GitHub Actions workflows and actions with zizmor.
+	$(UV) tool run zizmor@$(ZIZMOR_VERSION) .github
+
+
 .PHONY: build dist clean
+.SILENT: build dist clean
 
 ##@ Build & clean
 build dist:  ## Build the sdist and wheel into dist/.
