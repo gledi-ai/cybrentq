@@ -178,35 +178,36 @@ make bench BENCH_ARGS="--n-calls 5000 --repeats 9"      # override args
 uv run python benchmarks/bench_brentq.py --n-calls 5000 --repeats 9
 ```
 
-Sample output (numbers depend on the machine, Python build, and library
-versions):
+Sample output from `--plain --n-calls 5000 --repeats 9` with CPython 3.11.18,
+scipy 1.17.1 and pymodab 1.2.3 on an Intel Core i9-10885H. Numbers depend on
+the machine, Python build, and library versions:
 
 ```
 cheap f
 problem                     scipy µs  cython µs  modab µs  f evals sc/cy/mb   cy/sc   mb/sc  cy/mb
 --------------------------------------------------------------------------------------------------
-x^2 - 2                        7.180      0.512     0.724             9/9/9  14.02x   9.92x  1.41x
-x^3 - x - 2                    7.736      0.979     1.034             9/9/8   7.91x   7.48x  1.06x
-cos(x) - x                     6.632      0.692     0.923             8/8/8   9.58x   7.18x  1.33x
-exp(x) - 2                     8.121      0.830     0.868           10/10/8   9.79x   9.35x  1.05x
-sin(x), root at pi             5.468      0.329     0.555             7/7/8  16.64x   9.85x  1.69x
-(x-1)^3 (flat)                95.033     12.813     4.846        119/119/43   7.42x  19.61x  0.38x
-atan(1000*(x-0.5)) (steep)    12.772      1.464     2.158          16/16/19   8.72x   5.92x  1.47x
-poly degree 5                 11.806      2.247     2.111          13/13/11   5.26x   5.59x  0.94x
+x^2 - 2                        7.473      0.554     0.748             9/9/9  13.49x   9.99x  1.35x
+x^3 - x - 2                    7.971      1.027     1.083             9/9/8   7.76x   7.36x  1.05x
+cos(x) - x                     7.254      0.745     0.962             8/8/8   9.74x   7.54x  1.29x
+exp(x) - 2                     8.632      0.880     0.887           10/10/8   9.81x   9.73x  1.01x
+sin(x), root at pi             5.682      0.358     0.576             7/7/8  15.89x   9.87x  1.61x
+(x-1)^3 (flat)                99.464     13.353     5.019        119/119/43   7.45x  19.82x  0.38x
+atan(1000*(x-0.5)) (steep)    13.781      1.543     2.153          16/16/19   8.93x   6.40x  1.40x
+poly degree 5                 12.444      2.299     2.173          13/13/11   5.41x   5.73x  0.95x
 --------------------------------------------------------------------------------------------------
-cython vs scipy: gmean 9.36x  min 5.26x  max 16.64x
-modab  vs scipy: gmean 8.67x  min 5.59x  max 19.61x
-cython vs modab: gmean 1.08x  min 0.38x  max 1.69x
+cython vs scipy: gmean 9.33x  min 5.41x  max 15.89x
+modab  vs scipy: gmean 8.88x  min 5.73x  max 19.82x
+cython vs modab: gmean 1.05x  min 0.38x  max 1.61x
 
 expensive f
 problem                 scipy µs  cython µs  modab µs  f evals sc/cy/mb  cy/sc  mb/sc  cy/mb
 --------------------------------------------------------------------------------------------
-sum of 50 sines           59.370     50.723    55.839          10/10/11  1.17x  1.06x  1.10x
-IRR, 120 monthly flows   114.839    104.419    84.405           10/10/8  1.10x  1.36x  0.81x
+sum of 50 sines           62.917     55.716    59.221          10/10/11  1.13x  1.06x  1.06x
+IRR, 120 monthly flows   116.547    106.187    83.849           10/10/8  1.10x  1.39x  0.79x
 --------------------------------------------------------------------------------------------
-cython vs scipy: gmean 1.13x  min 1.10x  max 1.17x
-modab  vs scipy: gmean 1.20x  min 1.06x  max 1.36x
-cython vs modab: gmean 0.94x  min 0.81x  max 1.10x
+cython vs scipy: gmean 1.11x  min 1.10x  max 1.13x
+modab  vs scipy: gmean 1.22x  min 1.06x  max 1.39x
+cython vs modab: gmean 0.92x  min 0.79x  max 1.06x
 ```
 
 Ratio columns are `slower_time / faster_time`: `cy/sc` is scipy over Cython,
@@ -261,6 +262,10 @@ IRR (12-360 flows)       300         8.9         12         8.0         10    20
 Brent converges only linearly on multiple roots and needs more than the
 default `maxiter=100` there; pass a higher `maxiter` if your functions can
 have them.
+
+These problem sets are a quick check, not a full study. For a wider
+comparison across many more functions, see the
+[ModAB benchmark suite](https://github.com/Proektsoft-EOOD/ModAB-Root-Finding).
 
 ## Building distributions
 
