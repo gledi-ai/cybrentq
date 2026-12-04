@@ -138,7 +138,8 @@ precision = 2
 preset = "strict"
 # Replaces pyrefly's defaults; .gitignore already covers .venv/__pycache__/build
 # via use-ignore-files. setup.py and noxfile.py are tooling scripts, not shipped code.
-project-excludes = ["setup.py", "noxfile.py"]
+# scripts/outdated.py targets Python 3.14 (its PEP 723 header): make typecheck checks it apart.
+project-excludes = ["setup.py", "noxfile.py", "scripts/outdated.py"]
 # Benchmark scripts import their sibling helper module (_report) as top-level.
 search-path = ["src", "benchmarks"]
 
@@ -154,6 +155,8 @@ implicit-any-lambda = false
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# A PEP 723 script uv runs on its own interpreter, per its requires-python header.
+per-file-target-version = { "scripts/outdated.py" = "py314" }
 
 [tool.ruff.lint]
 select = [
