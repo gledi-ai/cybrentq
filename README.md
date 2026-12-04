@@ -402,7 +402,9 @@ has to be mirrored there by hand.
 ## Pre-commit hooks
 
 `prek.toml` runs the pre-commit-hooks basics, ruff lint and format checks,
-and pyrefly as optional local git hooks via [prek](https://github.com/j178/prek).
+and pyrefly as optional local git hooks via [prek](https://github.com/j178/prek),
+plus commitlint on the commit message to enforce
+[Conventional Commits](https://www.conventionalcommits.org/).
 CI does not run prek; its lint job runs `make check` on Python 3.11.
 
 ```bash

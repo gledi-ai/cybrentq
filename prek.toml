@@ -1,6 +1,7 @@
 #:schema https://www.schemastore.org/prek.json
 
 default_language_version = { python = "python3.14" }
+default_install_hook_types = ["pre-commit", "commit-msg"]
 
 [[repos]]
 repo = "https://github.com/pre-commit/pre-commit-hooks"
@@ -47,3 +48,10 @@ files = '(\.pyi?$|^pyproject\.toml$|^uv\.lock$)'
 pass_filenames = false
 require_serial = true
 args = ["--summarize-errors", "--min-severity", "warn"]
+
+[[repos]]
+repo = "https://github.com/alessandrojcm/commitlint-pre-commit-hook"
+rev = "v9.27.0"
+hooks = [
+  { id = "commitlint", stages = ["commit-msg"], args = ["--extends", "@commitlint/config-conventional"], additional_dependencies = ["@commitlint/config-conventional"] },
+]
