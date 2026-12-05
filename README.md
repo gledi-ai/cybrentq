@@ -178,41 +178,42 @@ make bench BENCH_ARGS="--n-calls 5000 --repeats 9"      # override args
 uv run python benchmarks/bench_brentq.py --n-calls 5000 --repeats 9
 ```
 
-Sample output from `--plain --n-calls 5000 --repeats 9` with CPython 3.11.18,
-scipy 1.17.1 and pymodab 1.2.3 on an Intel Core i9-10885H. Numbers depend on
-the machine, Python build, and library versions:
+Sample output from `--plain --n-calls 5000 --repeats 9` with CPython 3.13.18,
+SciPy 1.18.1, and pymodab 1.2.3 on an Intel Core i9-10885H. Timings vary with
+the machine, Python build, and library versions.
 
 ```
 cheap f
 problem                     scipy µs  cython µs  modab µs  f evals sc/cy/mb   cy/sc   mb/sc  cy/mb
 --------------------------------------------------------------------------------------------------
-x^2 - 2                        7.473      0.554     0.748             9/9/9  13.49x   9.99x  1.35x
-x^3 - x - 2                    7.971      1.027     1.083             9/9/8   7.76x   7.36x  1.05x
-cos(x) - x                     7.254      0.745     0.962             8/8/8   9.74x   7.54x  1.29x
-exp(x) - 2                     8.632      0.880     0.887           10/10/8   9.81x   9.73x  1.01x
-sin(x), root at pi             5.682      0.358     0.576             7/7/8  15.89x   9.87x  1.61x
-(x-1)^3 (flat)                99.464     13.353     5.019        119/119/43   7.45x  19.82x  0.38x
-atan(1000*(x-0.5)) (steep)    13.781      1.543     2.153          16/16/19   8.93x   6.40x  1.40x
-poly degree 5                 12.444      2.299     2.173          13/13/11   5.41x   5.73x  0.95x
+x^2 - 2                        8.636      0.579     0.768             9/9/9  14.92x  11.24x  1.33x
+x^3 - x - 2                    9.242      1.000     1.075             9/9/8   9.24x   8.60x  1.07x
+cos(x) - x                     7.907      0.721     0.904             8/8/8  10.97x   8.75x  1.25x
+exp(x) - 2                     9.251      0.854     0.846           10/10/8  10.84x  10.93x  0.99x
+sin(x), root at pi             6.379      0.342     0.559             7/7/8  18.65x  11.41x  1.63x
+(x-1)^3 (flat)               104.613     12.922     4.968        119/119/43   8.10x  21.06x  0.38x
+atan(1000*(x-0.5)) (steep)    14.460      1.501     2.092          16/16/19   9.63x   6.91x  1.39x
+poly degree 5                 12.504      2.132     2.060          13/13/11   5.86x   6.07x  0.97x
 --------------------------------------------------------------------------------------------------
-cython vs scipy: gmean 9.33x  min 5.41x  max 15.89x
-modab  vs scipy: gmean 8.88x  min 5.73x  max 19.82x
-cython vs modab: gmean 1.05x  min 0.38x  max 1.61x
+cython vs scipy: gmean 10.43x  min 5.86x  max 18.65x
+modab  vs scipy: gmean 9.91x  min 6.07x  max 21.06x
+cython vs modab: gmean 1.05x  min 0.38x  max 1.63x
 
 expensive f
 problem                 scipy µs  cython µs  modab µs  f evals sc/cy/mb  cy/sc  mb/sc  cy/mb
 --------------------------------------------------------------------------------------------
-sum of 50 sines           62.917     55.716    59.221          10/10/11  1.13x  1.06x  1.06x
-IRR, 120 monthly flows   116.547    106.187    83.849           10/10/8  1.10x  1.39x  0.79x
+sum of 50 sines           60.845     50.542    55.885          10/10/11  1.20x  1.09x  1.11x
+IRR, 120 monthly flows   115.832    101.857    83.311           10/10/8  1.14x  1.39x  0.82x
 --------------------------------------------------------------------------------------------
-cython vs scipy: gmean 1.11x  min 1.10x  max 1.13x
-modab  vs scipy: gmean 1.22x  min 1.06x  max 1.39x
-cython vs modab: gmean 0.92x  min 0.79x  max 1.06x
+cython vs scipy: gmean 1.17x  min 1.14x  max 1.20x
+modab  vs scipy: gmean 1.23x  min 1.09x  max 1.39x
+cython vs modab: gmean 0.95x  min 0.82x  max 1.11x
+noise: worst median-vs-min spread 7.0% (cos(x) - x, modab); rerun or raise --repeats if this is large
 ```
 
-Ratio columns are `slower_time / faster_time`: `cy/sc` is scipy over Cython,
-`mb/sc` is scipy over modab, `cy/mb` is modab over Cython. Above 1 means the
-second-named solver is slower.
+The ratio columns divide SciPy time by cybrentq time (`cy/sc`), SciPy time by
+modab time (`mb/sc`), and modab time by cybrentq time (`cy/mb`). A value above
+1 means the first solver in the column label was faster.
 
 How the runner keeps the comparison fair:
 
@@ -242,11 +243,10 @@ make evals                                        # 300 problems per family
 make evals EVALS_ARGS="--n 1000 --seed 1"         # override args
 ```
 
-`benchmarks/evals_sweep.py` generates seeded random problems in several
-families and counts the calls to `f` that Brent and modab need at the same
-tolerances. Nothing is timed, so results are machine-independent. It also
-checks that scipy and cybrentq make identical numbers of calls, and exits
-non-zero if they don't.
+`benchmarks/evals_sweep.py` generates seeded random problems and counts the
+calls to `f` that Brent and modab need at the same tolerances. It exits with
+an error if SciPy and cybrentq disagree on call counts. This sample uses the
+same environment as the timing run, with 300 problems per family and seed 0.
 
 ```
 family                     n  brent mean  brent max  modab mean  modab max  mb<br  tie  mb>br  br/mb
@@ -255,8 +255,13 @@ polynomial, simple root  300        10.6         22         9.7         18    18
 multiple root (m=3,5)    300       108.4        122        42.2         46    300    0      0  2.50x
 steep tanh (k=1..1e4)    300        12.2         19        13.2         23      2   82    216  0.92x
 exponential              300        10.9         15         9.6         12    242   50      8  1.12x
-IRR (12-360 flows)       300         8.9         12         8.0         10    202   90      8  1.12x
+IRR (12-360 flows)       300         8.9         12         8.0         10    205   88      7  1.12x
 ----------------------------------------------------------------------------------------------------
+300 problems per family, seed=0; xtol/atol=2e-12, rtol=8.88e-16, maxiter=1000
+mb<br / tie / mb>br: problems where modab needed fewer / equal / more evaluations
+br/mb: median ratio of Brent to modab evaluations (>1 means modab needed fewer)
+scipy vs cybrentq evaluation-count mismatches: 0
+problems skipped because a solver failed: 0
 ```
 
 Brent converges only linearly on multiple roots and needs more than the
