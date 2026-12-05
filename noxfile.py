@@ -3,7 +3,7 @@
 Run pytest against every supported Python version:
 
     uvx nox                  # default session, every supported Python
-    uvx nox -s tests-3.12    # single version
+    uvx nox -s tests-3.13    # single version
     uvx nox -- -k brentq     # forward args to pytest
 """
 
@@ -19,7 +19,7 @@ nox.options.download_python = "always"
 nox.options.reuse_existing_virtualenvs = True
 nox.options.sessions = ["tests"]
 
-PYTHON_VERSIONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+PYTHON_VERSIONS = ["3.13", "3.14", "3.15"]
 
 
 @nox.session(python=PYTHON_VERSIONS)

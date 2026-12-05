@@ -8,7 +8,7 @@ PROJECTNAME := $(shell basename $(CURDIR))
 BENCH_ARGS ?=
 EVALS_ARGS ?=
 
-PYTHON_VERSION ?= 3.11
+PYTHON_VERSION ?= 3.13
 
 UV := $(shell which uv 2>/dev/null || echo "uv")
 
@@ -38,7 +38,7 @@ debug:  ## Print key Makefile variables.
 .SILENT: venv sync
 
 ##@ Environment
-venv:  ## Create the project virtualenv via uv (PYTHON_VERSION=3.11); skips if .venv exists.
+venv:  ## Create the project virtualenv via uv (PYTHON_VERSION=3.13); skips if .venv exists.
 	if [ -d .venv ]; then \
 		echo "Virtual environment already exists"; \
 	else \

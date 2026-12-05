@@ -9,8 +9,8 @@ interpolation step would not make adequate progress.
 The public API mirrors the relevant subset of `scipy.optimize.brentq` and can
 serve as a drop-in replacement in most code paths.
 
-Requires **Python 3.11 or newer** and a working C compiler (used during
-install to compile the Cython extension).
+Starting with cybrentq 0.3.0, the supported Python versions are **3.13, 3.14, and
+3.15**. Installing from source requires a C compiler to build the Cython extension.
 
 ## Quick start
 
@@ -22,7 +22,7 @@ dependency management, with a `Makefile` wrapping the most common commands.
 #   curl -LsSf https://astral.sh/uv/install.sh | sh   (macOS / Linux)
 #   powershell -c "irm https://astral.sh/uv/install.ps1 | iex"   (Windows)
 
-# Recommended: use the Makefile. PYTHON_VERSION=3.11 by default.
+# Recommended: use the Makefile. PYTHON_VERSION=3.13 by default.
 # The Cython extension is compiled during `make sync`.
 make venv
 make sync
@@ -36,7 +36,7 @@ invocations.
 If you want a minimal install without the Makefile:
 
 ```bash
-uv venv --python 3.11       # create the venv
+uv venv --python 3.13       # create the venv
 uv sync                     # install project + default groups, compile Cython
 uv sync --only-group test   # install just the test group, nothing else
 uv sync --no-dev            # consumer-style install (no dev groups)
@@ -117,13 +117,13 @@ uv run pytest tests/test_performance.py     # perf regression guard (CI-safe)
 
 ### Every supported Python at once
 
-`noxfile.py` drives pytest against 3.11 – 3.15, using uv as the venv backend
+`noxfile.py` drives pytest against 3.13 – 3.15, using uv as the venv backend
 and managed Python interpreters that include the headers needed to compile the
 Cython extension:
 
 ```bash
 uvx nox                  # default session, every supported Python
-uvx nox -s tests-3.12    # a single version
+uvx nox -s tests-3.13    # a single version
 uvx nox -- -k brentq     # forward args to pytest
 ```
 
@@ -297,7 +297,7 @@ Pushing the tag runs `.github/workflows/release.yml`:
    points to a commit on `main`.
 2. **CI**: the full PR workflow (`make check`, tests on every Python, coverage) runs on
    the tagged commit. Nothing is built unless it passes.
-3. **Build** the sdist and wheels (CPython 3.11 – 3.15; Linux x86_64/aarch64,
+3. **Build** the sdist and wheels (CPython 3.13 – 3.15; Linux x86_64/aarch64,
    macOS arm64, Windows AMD64), smoke-testing each wheel.
 4. **TestPyPI**: publish, then install the exact version from it and smoke-test.
 5. **PyPI**: publish after manual approval in the `pypi` environment.
@@ -319,7 +319,7 @@ group; `scripts/release_notes.sh` wraps it.
 |---|---|
 | `print-%` | Print a Makefile variable, e.g. `make print-PYTHON_VERSION` |
 | `debug` | Print key Makefile variables (`PROJECTNAME`, `UV`, `PYTHON_VERSION`) |
-| `venv` | Create the project venv via `uv venv` (`PYTHON_VERSION=3.11` by default) |
+| `venv` | Create the project venv via `uv venv` (`PYTHON_VERSION=3.13` by default) |
 | `lock` | Resolve and write `uv.lock` (`uv lock --upgrade --resolution=highest --refresh`) |
 | `relock` | Re-lock after `pyproject.toml` edits without upgrading dependencies (`uv lock`) |
 | `outdated` | Show outdated direct and transitive deps |
@@ -375,10 +375,8 @@ make fmt/fix          # rewrites files: ruff format
 
 ## Type checking
 
-The project pins [pyrefly](https://pyrefly.org/) (configuration in
-`pyproject.toml` under `[tool.pyrefly]`) on the `strict` preset, with
-`python-version = "3.11"` so results do not drift with whichever interpreter
-the venv happens to hold.
+The project pins [pyrefly](https://pyrefly.org/) and configures the `strict`
+preset in `pyproject.toml` under `[tool.pyrefly]`.
 
 ```bash
 make typecheck        # uv run --locked pyrefly check --min-severity warn
@@ -410,7 +408,7 @@ has to be mirrored there by hand.
 and pyrefly as optional local git hooks via [prek](https://github.com/j178/prek),
 plus commitlint on the commit message to enforce
 [Conventional Commits](https://www.conventionalcommits.org/).
-CI does not run prek; its lint job runs `make check` on Python 3.11.
+CI runs `make check` on Python 3.13 in the lint job.
 
 ```bash
 uvx prek install
@@ -444,7 +442,7 @@ scripts/
   smoke.py              # import-and-solve check, also run by cibuildwheel
   release_notes.sh      # release notes via git-cliff (make release/notes, CI)
 setup.py                # Extension + cythonize; the PEP 517 backend calls it
-noxfile.py              # pytest across Python 3.11 - 3.15 via `uvx nox`
+noxfile.py              # pytest across Python 3.13 - 3.15 via `uvx nox`
 Makefile                # venv, sync, test, cov, bench, evals, lint, fmt, typecheck, build
 pyproject.toml          # project metadata + ruff/pyrefly/coverage/pytest config
 prek.toml              # optional local git hooks

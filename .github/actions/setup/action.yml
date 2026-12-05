@@ -5,7 +5,7 @@ inputs:
   python-version:
     description: Python version uv should provide.
     required: false
-    default: "3.11"
+    default: "3.13"
   sync:
     description: Whether to run `make sync` (install deps + build the extension).
     required: false

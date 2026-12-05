@@ -7,7 +7,7 @@ name = "cybrentq"
 dynamic = ["version"]
 description = "A Cython implementation of Brent's root-finding method"
 readme = "README.md"
-requires-python = ">=3.11,<4.0"
+requires-python = ">=3.13,<3.16"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
@@ -25,8 +25,6 @@ keywords = [
 ]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.15",
@@ -41,18 +39,12 @@ Repository = "https://github.com/gledi-ai/cybrentq"
 Documentation = "https://github.com/gledi-ai/cybrentq"
 
 [dependency-groups]
-scipy-stack = [
-  "numpy~=2.4.0; python_version < '3.12'",
-  "numpy~=2.5.0; python_version >= '3.12'",
-  "scipy~=1.17.0; python_version < '3.12'",
-  "scipy~=1.18.0; python_version >= '3.12'",
-]
+scipy-stack = ["numpy~=2.5.0", "scipy~=1.18.0"]
 test = ["pytest~=9.2.0", "coverage~=7.17.0", { include-group = "scipy-stack" }]
 bench = [
   "pymodab~=1.2.0",
   "rich~=15.0.0",
-  "scipy-stubs~=1.17.1; python_version < '3.12'",
-  "scipy-stubs~=1.18.1; python_version >= '3.12'",
+  "scipy-stubs~=1.18.1",
   { include-group = "scipy-stack" },
 ]
 build = ["cython~=3.3.0", "setuptools>=77", "setuptools-scm~=10.3", "wheel"]
@@ -154,7 +146,7 @@ implicit-any-lambda = false
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py313"
 # A PEP 723 script uv runs on its own interpreter, per its requires-python header.
 per-file-target-version = { "scripts/outdated.py" = "py314" }
 
