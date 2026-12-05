@@ -49,8 +49,8 @@ sync:  ## Sync the venv with uv.lock (All groups and extras).
 	$(UV) sync --locked --all-extras --all-groups --link-mode=copy --refresh
 
 
-.PHONY: lock relock outdated outdated/full dev dev/up
-.SILENT: lock relock outdated outdated/full dev dev/up
+.PHONY: lock relock outdated outdated/all outdated/full outdated/no-cooldown dev dev/up
+.SILENT: lock relock outdated outdated/all outdated/full outdated/no-cooldown dev dev/up
 
 ##@ Dependencies
 lock:  ## Resolve and write uv.lock (WARNING: upgrades all dependencies and rewrites uv.lock).
@@ -59,11 +59,17 @@ lock:  ## Resolve and write uv.lock (WARNING: upgrades all dependencies and rewr
 relock:  ## Re-lock after pyproject.toml edits WITHOUT upgrading dependencies (uv lock).
 	$(UV) lock
 
-outdated:  ## Show the newest release of each outdated dependency and when uv lock can take it.
+outdated:  ## Show the newest release past its cooldown of each outdated dependency; lockfile untouched
 	$(UV) run --no-config --script scripts/outdated.py
 
-outdated/full:  ## Same as outdated, listing up to 5 newer releases per dependency.
+outdated/all:  ## Same as outdated, also listing releases still in their cooldown and when uv lock can take them
+	$(UV) run --no-config --script scripts/outdated.py --all
+
+outdated/full:  ## Same as outdated/all, listing up to 5 newer releases per dependency
 	$(UV) run --no-config --script scripts/outdated.py --full
+
+outdated/no-cooldown:  ## List outdated dependencies, ignoring the uv cooldown (exclude-newer)
+	$(UV) --no-config lock --upgrade --dry-run
 
 dev: venv  ## Create the venv, re-lock without upgrades, then sync dependencies.
 	$(MAKE) relock

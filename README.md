@@ -327,7 +327,10 @@ group; `scripts/release_notes.sh` wraps it.
 | `venv` | Create the project venv via `uv venv` (`PYTHON_VERSION=3.13` by default) |
 | `lock` | Resolve and write `uv.lock` (`uv lock --upgrade --resolution=highest --refresh`) |
 | `relock` | Re-lock after `pyproject.toml` edits without upgrading dependencies (`uv lock`) |
-| `outdated` | Show outdated direct and transitive deps |
+| `outdated` | Show the newest release past its cooldown for each outdated dependency |
+| `outdated/all` | Include releases still in their cooldown |
+| `outdated/full` | Show up to five newer releases per dependency, including those in cooldown |
+| `outdated/no-cooldown` | Preview the lockfile upgrades uv would make with cooldowns disabled |
 | `sync` | Sync the venv with `uv.lock` (all groups + extras) |
 | `test` | Run the test suite without coverage |
 | `cov` / `test/cov` | Recompile extension with `CYTHON_TRACE=1` and run under `coverage.py` (no pytest-cov). Run `make sync` afterward to restore the fast build. |
